@@ -35,12 +35,27 @@ update_common_orb_context: &update_common_orb_context
         # value set through stdin
         echo "$ORB_RELEASE_VERSION" | circleci context store-secret --token "$CIRCLE_TOKEN" --org-id "$ORG_ID" dev-test COMMON_ORB_VERSION
 
+jobs:
+  # Runs the script tests in test/. Both publish jobs require it.
+  bats:
+    docker:
+      - image: cimg/base:current
+    steps:
+      - checkout
+      - run:
+          name: Install bats
+          command: git clone --quiet --depth 1 --branch v1.11.0 https://github.com/bats-core/bats-core.git /tmp/bats-core
+      - run:
+          name: Test scripts with bats
+          command: /tmp/bats-core/bin/bats test
+
 workflows:
   publish-dev-orb:
     when:
       not:
         equal: [master, << pipeline.git.branch >>]
     jobs:
+      - bats
       - orb-tools/lint
       - shellcheck/check:
           dir: ./src/scripts
@@ -48,7 +63,7 @@ workflows:
           pre-steps: *extract_sections_from_subdirectories
       - orb-tools/publish:
           context: dev-test
-          requires: [orb-tools/pack]
+          requires: [orb-tools/pack, bats]
           vcs-type: << pipeline.project.type >>
           orb-name: voiceflow/common
           pub-type: dev
@@ -56,6 +71,8 @@ workflows:
   publish-orb:
     when: << pipeline.git.tag >>
     jobs:
+      - bats:
+          filters: *tags_filter
       - orb-tools/lint:
           filters: *tags_filter
       - shellcheck/check:
@@ -66,7 +83,7 @@ workflows:
           pre-steps: *extract_sections_from_subdirectories
       - orb-tools/publish:
           context: dev-test
-          requires: [orb-tools/pack, orb-tools/lint, shellcheck/check]
+          requires: [orb-tools/pack, orb-tools/lint, shellcheck/check, bats]
           vcs-type: << pipeline.project.type >>
           orb-name: voiceflow/common
           pub-type: production

@@ -10,9 +10,14 @@ parameters:
   image_registry:
     description: The container image repository
     type: string
+  dry_run:
+    description: Print the images that would be promoted, but tag no image and write no track
+    type: boolean
+    default: false
 
 steps:
   - docker_login
   - promote_production:
       image_registry: "<< parameters.image_registry >>"
       modifiedComponentNames: "<< parameters.modifiedComponentNames >>"
+      dry_run: << parameters.dry_run >>
