@@ -18,8 +18,8 @@ steps:
         - with_tool_cache:
             tool: turborepo
             steps:
-              - steps: << parameters.steps >>
+              - << parameters.steps >>
   - unless:
       condition: << parameters.enabled >>
       steps:
-        - steps: << parameters.steps >>
+        - << parameters.steps >>
