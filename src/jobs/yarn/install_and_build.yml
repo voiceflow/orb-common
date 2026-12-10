@@ -33,7 +33,9 @@ parameters:
       `.turbo/cache`. The build runs inside `with_tool_cache`, and the job skips the bulk restore and save of
       `.turbo/cache`. Needs `monorepo_engine: turborepo` and `run_in_container: false`; the job fails at its first
       step otherwise. turbo then writes no `.turbo/cache`, so set `turbo_tool_cache` on every later job that runs turbo
-      on this build (`monorepo_types_tests`, `monorepo_schema_validate`), and drop `persist_turbo_cache`.
+      on this build, and drop `persist_turbo_cache`. Only `monorepo_types_tests` and `monorepo_schema_validate` take
+      it so far; turbo calls in `pre_build_steps` or `post_build_steps` run outside the cache. `CACHE_VERSION` does
+      not clear this cache: to get past a bad entry, unset `turbo_tool_cache` or run once with `TURBO_FORCE=true`.
     type: boolean
     default: false
   package:
@@ -102,7 +104,7 @@ steps:
                   equal: ["turborepo", << parameters.monorepo_engine >>]
       steps:
         - run:
-            name: Check turbo_tool_cache
+            name: Fail if turbo_tool_cache is set without turborepo or inside a container
             command: |
               echo "turbo_tool_cache needs monorepo_engine: turborepo and run_in_container: false"
               exit 1

@@ -14,7 +14,9 @@ parameters:
   turbo_tool_cache:
     description: >-
       Run `yarn test:types` inside `with_tool_cache` (tool `turborepo`), so turbo reuses the task outputs that a build
-      with `turbo_tool_cache` stored in CircleCI's build tool cache. Set it when the build job sets it.
+      with `turbo_tool_cache` stored in CircleCI's build tool cache. Set it when the build job sets it. turbo also
+      stores the `test:types` results there, so set `"cache": false` on `test:types` unless its inputs cover every
+      file `tsc` checks; otherwise an old pass can hide a new type error.
     type: boolean
     default: false
 executor: << parameters.executor >>
