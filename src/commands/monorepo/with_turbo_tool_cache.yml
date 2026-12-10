@@ -1,0 +1,25 @@
+description: >-
+  Run steps that call turbo. When `enabled` is true, they run inside `with_tool_cache` (tool `turborepo`), so turbo
+  reads and writes its task cache in CircleCI's build tool cache instead of the local `.turbo/cache`. Every job that
+  runs turbo on the build's outputs must use the same setting, because jobs with it on do not fill `.turbo/cache`.
+  When `enabled` is false, the steps run unchanged.
+parameters:
+  enabled:
+    description: Run the steps inside `with_tool_cache` (tool `turborepo`)
+    type: boolean
+    default: false
+  steps:
+    description: The steps that call turbo
+    type: steps
+steps:
+  - when:
+      condition: << parameters.enabled >>
+      steps:
+        - with_tool_cache:
+            tool: turborepo
+            steps:
+              - steps: << parameters.steps >>
+  - unless:
+      condition: << parameters.enabled >>
+      steps:
+        - steps: << parameters.steps >>

@@ -28,6 +28,12 @@ parameters:
       before oasdiff). A job that sets up remote Docker is billed at the Linux VM rate for its whole run.
     type: boolean
     default: true
+  turbo_tool_cache:
+    description: >-
+      Run `yarn schema:validate` inside `with_tool_cache` (tool `turborepo`), so turbo reuses the task outputs that a
+      build with `turbo_tool_cache` stored in CircleCI's build tool cache. Set it when the build job sets it.
+    type: boolean
+    default: false
 executor: << parameters.executor >>
 steps:
   - when:
@@ -54,10 +60,13 @@ steps:
       condition: << parameters.skip_tests >>
       steps:
         - openapi_install_oasdiff
-  - run:
-      name: Validate Schemas
-      environment:
-        SKIP_ACCEPTANCE_TESTS: "<< parameters.skip_tests >>"
-      command: yarn schema:validate
+  - with_turbo_tool_cache:
+      enabled: << parameters.turbo_tool_cache >>
+      steps:
+        - run:
+            name: Validate Schemas
+            environment:
+              SKIP_ACCEPTANCE_TESTS: "<< parameters.skip_tests >>"
+            command: yarn schema:validate
   - openapi_persist_schemas:
       workspace_dir: "<< parameters.schema_dir >>"
