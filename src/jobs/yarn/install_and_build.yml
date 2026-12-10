@@ -35,7 +35,8 @@ parameters:
       step otherwise. turbo then writes no `.turbo/cache`, so set `turbo_tool_cache` on every later job that runs turbo
       on this build, and drop `persist_turbo_cache`. Only `monorepo_types_tests` and `monorepo_schema_validate` take
       it so far; turbo calls in `pre_build_steps` or `post_build_steps` run outside the cache. `CACHE_VERSION` does
-      not clear this cache: to get past a bad entry, unset `turbo_tool_cache` or run once with `TURBO_FORCE=true`.
+      not clear this cache. To get past a bad entry, unset `turbo_tool_cache`. `TURBO_FORCE=true` skips cache reads
+      only on the runs that set it.
     type: boolean
     default: false
   package:
