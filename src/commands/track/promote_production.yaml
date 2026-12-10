@@ -1,4 +1,4 @@
-description: Promote master to production
+description: Promote the images built from this pipeline's commit to production
 parameters:
   modifiedComponentNames:
     description: Space-delimited string of modified service names
@@ -6,8 +6,16 @@ parameters:
   image_registry:
     description: The container image repository
     type: string
+  dry_run:
+    description: Print the images that would be promoted, but tag no image and write no track
+    type: boolean
+    default: false
 
 steps:
+  # The commit history is needed to find each component's newest master build at or before this commit.
+  - checkout_clone:
+      clone_type: treeless
+
   - run:
       name: Check and wait for master build
       command: <<include(scripts/utils/check_wait_master.sh)>>
@@ -17,6 +25,7 @@ steps:
       environment:
         IMAGE_REGISTRY: "<< parameters.image_registry>>"
         COMPONENT_NAMES: "<< parameters.modifiedComponentNames >>"
+        DRY_RUN: "<< parameters.dry_run >>"
       command: <<include(scripts/track/promote_production.sh)>>
 
   - store_artifacts:
