@@ -1,0 +1,83 @@
+description: >-
+  Build and push one architecture of a service image for exactly the pipeline commit. It checks out CIRCLE_SHA1
+  without a pull and tags the image k8s-<commit>-<arch>, where the executor decides the architecture. It moves no
+  latest-<branch> tag and writes no track. Run one per architecture, then create_commit_manifest per service, then one
+  track_commit_images per pipeline. Like update_track, it builds nothing when the component has no track on this branch.
+executor: << parameters.executor >>
+parameters:
+  executor:
+    description: Executor to use. Its architecture is the image architecture.
+    type: executor
+    default: build-executor
+  image_repo:
+    description: The container image repository
+    type: string
+  component:
+    description: The component type for development environment deployment
+    type: string
+  dockerfile:
+    description: Name of the Dockerfile to build
+    type: string
+    default: Dockerfile
+  build_context:
+    description: Path to the context for the docker build
+    type: string
+    default: "."
+  extra_build_args:
+    description: Arguments to pass while building the docker image
+    type: string
+    default: ""
+  package:
+    description: Monorepo package, passed to the build as APP_NAME
+    type: string
+    default: ""
+  kms_key:
+    description: KMS Key to sign the image
+    type: string
+    default: "awskms:///2e64fa98-d1b0-491a-acf6-1f5fc6f94ecf"
+steps:
+  - checkout_clone:
+      clone_type: treeless
+  - run:
+      name: Check out the pipeline commit and name its image
+      command: |
+        git fetch --quiet origin "$CIRCLE_SHA1"
+        git checkout --quiet --detach "$CIRCLE_SHA1"
+        case "$(uname -m)" in aarch64 | arm64) ARCH=arm64 ;; *) ARCH=amd64 ;; esac
+        echo "export IMAGE_TAG_OVERRIDE=k8s-$CIRCLE_SHA1-$ARCH" >> "$BASH_ENV"
+  - setup_remote_docker:
+      version: default
+  - attach_workspace:
+      at: ~/voiceflow
+  - docker_login
+  - run:
+      name: If this commit's image for this architecture exists, don't build
+      environment:
+        IMAGE_REPO: "<< parameters.image_repo >>"
+      # check_image_exists looks at k8s-<commit>, which can exist while this architecture is missing.
+      command: |
+        if DOCKER_CLI_EXPERIMENTAL=enabled docker manifest inspect "$IMAGE_REPO:$IMAGE_TAG_OVERRIDE" > /dev/null 2>&1; then
+          echo 'export IMAGE_EXISTS="true"' > /tmp/IMAGE_STATUS
+        else
+          echo 'export IMAGE_EXISTS="false"' > /tmp/IMAGE_STATUS
+        fi
+  - check_track_exists:
+      component: << parameters.component >>
+  - run:
+      name: Build and push the image
+      environment:
+        IMAGE_REPO: "<< parameters.image_repo >>"
+        KMS_KEY: "<< parameters.kms_key >>"
+        PACKAGE: "<< parameters.package >>"
+        BUILD_CONTEXT: "<< parameters.build_context >>"
+        COMPONENT: "<< parameters.component >>"
+        DOCKERFILE: "<< parameters.dockerfile >>"
+        EXTRA_BUILD_ARGS: << parameters.extra_build_args >>
+        SEM_VER_OVERRIDE: ""
+        BUCKET: ""
+        LOCAL_REGISTRY: "0"
+        INJECT_AWS_CREDENTIALS: "0"
+        ENABLE_PUSH: "1"
+        UPDATE_TRACK_FILE: "0"
+      # update_track.sh builds and pushes; UPDATE_TRACK_FILE=0 skips its track write. Rename it when update_track goes.
+      command: <<include(scripts/track/update_track.sh)>>
