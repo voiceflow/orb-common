@@ -1,0 +1,50 @@
+description: |
+  For master pipelines, in place of get_changed_files, set-service-data-json and set-if-file-changed.
+  Writes the services array of set-service-data-json and sets the build-all field to false.
+  A service is modified when a file in its folder, or a file that matches one of build-all-patterns,
+  differs between the commit in the service's master track file and the pipeline's commit.
+  Only a successful track job writes that file, so the changes of red, cancelled and skipped pipelines are built by the next one.
+  A missing or unreadable track file, a track without a k8s-<commit> image, a track commit that is not an ancestor
+  of the pipeline's commit, or a failed diff marks the service modified. The step logs the base of each service.
+  Needs the branch history in the clone (checkout_clone with clone_type treeless), the aws CLI,
+  and AWS credentials that can read the track files, such as the dev-test context.
+parameters:
+  service-directories:
+    description: |
+      List of directories containing services, as in set-service-data-json.
+      Each subdirectory of these directories containing a package.json file will be considered a service.
+    type: string
+  build-all-patterns:
+    description: |
+      Space-separated list of file patterns, as file-patterns in set-if-file-changed.
+      A service is modified when a changed file matches one of them.
+    type: string
+  field:
+    description: The field of the json file to set the service metadata array
+    type: string
+    default: services
+  build-all-field:
+    description: |
+      The boolean field of the json file that means "build every service". It is set to false,
+      because each service's modified flag already includes the build-all patterns.
+    type: string
+    default: build_all_services
+  json-file:
+    description: The json file to set the fields in
+    type: string
+    default: values.json
+  bucket:
+    description: The bucket that holds the track files
+    type: string
+    default: "com.voiceflow.ci.assets"
+steps:
+  - run:
+      name: Write the services changed since their master track to << parameters.json-file >>
+      environment:
+        SERVICE_DIRECTORIES: '<< parameters.service-directories >>'
+        BUILD_ALL_PATTERNS: '<< parameters.build-all-patterns >>'
+        FIELD: '<< parameters.field >>'
+        BUILD_ALL_FIELD: '<< parameters.build-all-field >>'
+        JSON_FILE: '<< parameters.json-file >>'
+        BUCKET: '<< parameters.bucket >>'
+      command: <<include(scripts/monorepo/set_services_changed_since_track.sh)>>
