@@ -11,6 +11,14 @@ parameters:
     description: Branch name to key the node_modules cache on, e.g. the source PR branch on a merge-queue build
     type: string
     default: ""
+  turbo_tool_cache:
+    description: >-
+      Run `yarn test:types` inside `with_tool_cache` (tool `turborepo`), so turbo reuses the task outputs that a build
+      with `turbo_tool_cache` stored in CircleCI's build tool cache. Set it when the build job sets it. turbo also
+      stores the `test:types` results there, so set `"cache": false` on `test:types` unless its inputs cover every
+      file `tsc` checks; otherwise an old pass can hide a new type error.
+    type: boolean
+    default: false
 executor: << parameters.executor >>
 steps:
   - checkout_clone
@@ -18,6 +26,9 @@ steps:
       at: ~/voiceflow
   - install_node_modules:
       cache_branch: << parameters.cache_branch >>
-  - monorepo_types_tests:
-      run_on_root: << parameters.run_on_root >>
-      force_execution: true
+  - with_turbo_tool_cache:
+      enabled: << parameters.turbo_tool_cache >>
+      steps:
+        - monorepo_types_tests:
+            run_on_root: << parameters.run_on_root >>
+            force_execution: true

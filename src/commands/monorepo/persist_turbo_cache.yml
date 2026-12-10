@@ -2,7 +2,8 @@ description: >-
   Persist the Turborepo local cache (.turbo/cache) to the workspace, so later jobs that attach the workspace
   reuse the build's task outputs. Callers never name the path. Call it from one job per workflow: when two
   jobs that run at the same time persist the same cache file, attach_workspace fails in any job that
-  requires both.
+  requires both. Not needed with `turbo_tool_cache`: turbo then keeps its task outputs in CircleCI's build
+  tool cache and writes no `.turbo/cache`.
 steps:
   - run:
       name: Ensure turbo cache directory exists

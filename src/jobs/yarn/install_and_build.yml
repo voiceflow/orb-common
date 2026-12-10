@@ -27,6 +27,18 @@ parameters:
     description: Monorepo engine
     type: string
     default: "lerna"
+  turbo_tool_cache:
+    description: >-
+      Keep Turborepo's task cache in CircleCI's build tool cache (`with_tool_cache`, tool `turborepo`) instead of
+      `.turbo/cache`. The build runs inside `with_tool_cache`, and the job skips the bulk restore and save of
+      `.turbo/cache`. Needs `monorepo_engine: turborepo` and `run_in_container: false`; the job fails at its first
+      step otherwise. turbo then writes no `.turbo/cache`, so set `turbo_tool_cache` on every later job that runs turbo
+      on this build, and drop `persist_turbo_cache`. Only `monorepo_types_tests` takes it so far; turbo calls in
+      `pre_build_steps` or `post_build_steps` run outside the cache. `CACHE_VERSION` does
+      not clear this cache. To get past a bad entry, unset `turbo_tool_cache`. `TURBO_FORCE=true` skips cache reads
+      only on the runs that set it.
+    type: boolean
+    default: false
   package:
     description: Package name
     type: string
@@ -81,6 +93,22 @@ parameters:
     default: []
 
 steps:
+  # The cache server runs on the executor, which a build inside a container cannot reach, and lerna and nx keep
+  # their build cache through the restore and save that turbo_tool_cache skips.
+  - when:
+      condition:
+        and:
+          - << parameters.turbo_tool_cache >>
+          - or:
+              - << parameters.run_in_container >>
+              - not:
+                  equal: ["turborepo", << parameters.monorepo_engine >>]
+      steps:
+        - run:
+            name: Fail if turbo_tool_cache is set without turborepo or inside a container
+            command: |
+              echo "turbo_tool_cache needs monorepo_engine: turborepo and run_in_container: false"
+              exit 1
   - when:
       condition: "<< parameters.use_shallow_clone >>"
       steps:
@@ -106,30 +134,39 @@ steps:
       run_in_container: "<< parameters.run_install_node_modules_in_container >>"
       cache_branch: "<< parameters.cache_branch >>"
 
-  - monorepo_restore_cache:
-      package: << parameters.package >>
-      package_folder: << parameters.package_folder >>
-      monorepo_engine: << parameters.monorepo_engine >>
-      cache_branch: "<< parameters.cache_branch >>"
+  - unless:
+      condition: << parameters.turbo_tool_cache >>
+      steps:
+        - monorepo_restore_cache:
+            package: << parameters.package >>
+            package_folder: << parameters.package_folder >>
+            monorepo_engine: << parameters.monorepo_engine >>
+            cache_branch: "<< parameters.cache_branch >>"
 
   - steps: << parameters.pre_build_steps >>
 
-  - build:
-      container_folder_to_copy: "<< parameters.container_folder_to_copy >>"
-      request_remote_docker: "<< parameters.run_in_container >>"
-      run_in_container: "<< parameters.run_in_container >>"
-      container_image_to_build: "<< parameters.container_image_to_build >>"
-      package_folder: "<< parameters.package_folder >>"
-      package: "<< parameters.package >>"
+  - with_turbo_tool_cache:
+      enabled: << parameters.turbo_tool_cache >>
+      steps:
+        - build:
+            container_folder_to_copy: "<< parameters.container_folder_to_copy >>"
+            request_remote_docker: "<< parameters.run_in_container >>"
+            run_in_container: "<< parameters.run_in_container >>"
+            container_image_to_build: "<< parameters.container_image_to_build >>"
+            package_folder: "<< parameters.package_folder >>"
+            package: "<< parameters.package >>"
 
   - steps: << parameters.post_build_steps >>
 
-  - monorepo_save_cache:
-      package: << parameters.package >>
-      package_folder: << parameters.package_folder >>
-      monorepo_engine: << parameters.monorepo_engine >>
-      cache_branch: "<< parameters.cache_branch >>"
-      paths_to_cache: << parameters.paths_to_cache >>
+  - unless:
+      condition: << parameters.turbo_tool_cache >>
+      steps:
+        - monorepo_save_cache:
+            package: << parameters.package >>
+            package_folder: << parameters.package_folder >>
+            monorepo_engine: << parameters.monorepo_engine >>
+            cache_branch: "<< parameters.cache_branch >>"
+            paths_to_cache: << parameters.paths_to_cache >>
 
   # Persist build to workspace
   - when:
