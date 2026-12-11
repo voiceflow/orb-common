@@ -5,7 +5,7 @@ parameters:
     type: boolean
     default: false
   source_branch_name:
-    description: Name of the source branch
+    description: Name of the source branch. It must contain CIRCLE_SHA1, which is what the destination branch moves to
     type: string
     default: "master"
   destination_branch_name:
@@ -37,8 +37,7 @@ steps:
       base_ref: origin/<< parameters.destination_branch_name >>
   - run:
       name: << parameters.step_name >>
-      command: |
-        git checkout << parameters.source_branch_name >>
-        git checkout << parameters.destination_branch_name >>
-        git rebase << parameters.source_branch_name >>
-        git push origin << parameters.destination_branch_name >>
+      environment:
+        SOURCE_BRANCH: << parameters.source_branch_name >>
+        DESTINATION_BRANCH: << parameters.destination_branch_name >>
+      command: <<include(scripts/utils/sync_branches.sh)>>
