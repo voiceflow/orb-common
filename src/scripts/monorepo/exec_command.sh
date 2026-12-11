@@ -1,7 +1,8 @@
 #!/bin/bash
 # shellcheck disable=SC2164
 
-FILES_CHANGED=$(git diff HEAD^ --name-only )
+# --no-renames lists both the old and the new path of a moved file
+FILES_CHANGED=$(git diff HEAD^ --no-renames --name-only )
 echo "files changed: $FILES_CHANGED"
 
 jq -rc '.workspaces[]' package.json | while read -r i; do
