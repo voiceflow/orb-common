@@ -56,6 +56,8 @@ printf '\n/nx.json\n/package.json\n/yarn.lock\n' >> .nxignore
 SHA=$(git rev-parse HEAD)
 # The working tree before versioning, with any package.json edits from earlier
 # job steps. A repair round puts package.json files back to this state.
+# Refresh the index first. Without it, git stash create exits 1 with no message
+git update-index -q --refresh || true
 BEFORE=$(git stash create)
 while :; do
   # Version: new versions and dependency ranges go into package.json on disk, and
