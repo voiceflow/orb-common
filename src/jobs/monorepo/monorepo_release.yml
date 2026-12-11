@@ -24,7 +24,11 @@ parameters:
     type: boolean
     default: true
   release_engine:
-    description: Release engine to use
+    description: >-
+      Release engine to use: lerna, lite or nx. nx versions with Nx Release from git tags,
+      publishes to npm, then pushes one tag per package on the pipeline commit. It never commits to the branch.
+      nx requires the job to be in a serial group per repo, keyed by the project slug; without it two
+      release jobs can publish the same versions. publish_args, commit_message and sentry_project do not apply to it.
     type: string
     default: "lerna"
   commit_message:
@@ -116,7 +120,10 @@ steps:
       steps:
         - run:
             name: Release Monorepo
-            command: yarn run publish
+            no_output_timeout: 10m
+            environment:
+              PRERELEASE: << parameters.prerelease >>
+            command: <<include(scripts/monorepo/nx_release.sh)>>
 
   - steps: << parameters.post_publish_steps >>
 
