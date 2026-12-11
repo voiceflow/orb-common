@@ -1,0 +1,39 @@
+description: >-
+  Create and sign the multi-arch manifest k8s-<commit> from the build_commit_image images of one service, and tag it
+  k8s-<branch>-<commit>. It moves no latest-<branch> tag and writes no track: track_commit_images does that once per
+  pipeline. Every architecture the branch needs must have an image, unlike create_manifest, which takes whatever
+  exists. A valid image of another architecture from an earlier build of the commit is kept. Like create_manifest, it
+  does nothing when the component has no track on this branch.
+executor:
+  name: build-executor
+parameters:
+  image_repo:
+    description: The container image repository
+    type: string
+  component:
+    description: The component type for development environment deployment
+    type: string
+  architectures:
+    description: Architectures needed on master and tag pipelines, separated by spaces.
+    type: string
+    default: "arm64 amd64"
+  branch_architectures:
+    description: Architectures needed on every other branch, separated by spaces.
+    type: string
+    default: "arm64"
+  kms_key:
+    description: KMS Key to sign the manifest
+    type: string
+    default: "awskms:///2e64fa98-d1b0-491a-acf6-1f5fc6f94ecf"
+steps:
+  - check_track_exists:
+      component: << parameters.component >>
+  - docker_login
+  - run:
+      name: Create and sign the manifest for this commit
+      environment:
+        IMAGE_REPO: "<< parameters.image_repo >>"
+        KMS_KEY: "<< parameters.kms_key >>"
+        ARCHITECTURES: "<< parameters.architectures >>"
+        BRANCH_ARCHITECTURES: "<< parameters.branch_architectures >>"
+      command: <<include(scripts/docker/create_commit_manifest.sh)>>

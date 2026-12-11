@@ -1,0 +1,29 @@
+description: >-
+  Move latest-<branch> and the track file of every image this pipeline built, in one job per pipeline, so coupled
+  services move together. Require every create_commit_manifest job of the pipeline. It checks all components before
+  the first write. On master a component whose track already deploys a newer commit is skipped, and any error stops
+  the job with nothing written. A component without a track on the branch is skipped. Not for database-cli or image_tag.
+  It has no serial group yet, see IN-4797.
+executor:
+  name: build-executor
+parameters:
+  components:
+    description: >-
+      The images to track, separated by spaces, each as component=image_repo, for example
+      "identity=<ecr>/identity billing=<ecr>/billing". List every service whose create_commit_manifest job this job
+      requires.
+    type: string
+  bucket:
+    description: The bucket that holds the track files
+    type: string
+    default: "com.voiceflow.ci.assets"
+steps:
+  - checkout_clone:
+      clone_type: treeless
+  - docker_login
+  - run:
+      name: Check the order of every track, then move them
+      environment:
+        COMPONENTS: "<< parameters.components >>"
+        BUCKET: "<< parameters.bucket >>"
+      command: <<include(scripts/track/track_commit_images.sh)>>
