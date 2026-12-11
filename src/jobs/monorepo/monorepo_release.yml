@@ -5,11 +5,11 @@ parameters:
     type: string
     default: ""
   publish_args:
-    description: Additional lerna publish command options
+    description: Additional lerna publish command options (ignored by the nx engine)
     type: string
     default: ""
   sentry_project:
-    description: Sentry project to associate the release with
+    description: Sentry project to associate the release with (ignored by the nx engine)
     type: string
     default: ""
   avoid_post_install_scripts:
@@ -24,11 +24,11 @@ parameters:
     type: boolean
     default: true
   release_engine:
-    description: Release engine to use
+    description: "Release engine to use: lerna, lite or nx."
     type: string
     default: "lerna"
   commit_message:
-    description: Release engine to use
+    description: Release engine to use (ignored by the nx engine)
     type: string
     default: "chore(release): publish"
   language:
@@ -48,7 +48,7 @@ parameters:
     type: executor
     default: node-executor
   prerelease:
-    description: Creates a prerelease
+    description: Creates a prerelease (ignored by the nx engine)
     type: boolean
     default: false
 steps:
@@ -116,7 +116,7 @@ steps:
       steps:
         - run:
             name: Release Monorepo
-            command: yarn run publish
+            command: <<include(scripts/monorepo/nx_release.sh)>>
 
   - steps: << parameters.post_publish_steps >>
 
