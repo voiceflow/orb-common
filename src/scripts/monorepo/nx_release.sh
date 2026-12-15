@@ -23,7 +23,11 @@ fi
 # Install the pinned Nx into .nx/installation. The Nx CLI prefers that folder
 # over the repo's node_modules, and package.json and yarn.lock stay unchanged.
 mkdir -p .nx/installation
-npm install --prefix .nx/installation --no-save --ignore-scripts --no-audit --no-fund nx@24.1.1 @nx/js@24.1.1
+# Ignore versions published in the last day. npm does not read the Yarn
+# npmMinimalAgeGate, and this install has no lockfile. On 2026-12-15 a new
+# @babel/core 7.29.20 was live before the @babel/helpers it needs, and the job failed.
+npm_before=$(node -e 'console.log(new Date(Date.now() - 864e5).toISOString())')
+npm install --prefix .nx/installation --no-save --ignore-scripts --no-audit --no-fund --before "$npm_before" nx@24.1.1 @nx/js@24.1.1
 nx() { .nx/installation/node_modules/.bin/nx "$@"; }
 
 # Write the release rules into nx.json in this working copy only. Every release
