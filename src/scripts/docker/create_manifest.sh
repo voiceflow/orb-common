@@ -9,6 +9,9 @@ echo "KMS_KEY=${KMS_KEY?}"
 ## Env Vars
 IMAGE_TAG="${IMAGE_TAG_OVERRIDE:-"k8s-$CIRCLE_SHA1"}"
 IMAGE_NAME="$IMAGE_REPO:$IMAGE_TAG"
+BUCKET="com.voiceflow.ci.assets"
+# Set to false when the track holds a newer commit. Then neither the track nor latest-<branch> moves.
+MOVE_TRACK=true
 
 echo "IMAGE_TAG=${IMAGE_TAG}"
 echo "IMAGE_NAME=${IMAGE_NAME}"
@@ -25,6 +28,14 @@ check_track_exist() {
 }
 
 ## Functions
+# The shared guard (scripts/track/track_write_guard.sh) comes in TRACK_WRITE_GUARD.
+# It exits 3 when the track holds a newer commit. Any other result writes, as before the guard.
+track_write_allowed() {
+  local RC=0
+  BUCKET="$BUCKET" bash -c "${TRACK_WRITE_GUARD:-}" track_write_guard || RC=$?
+  [[ "$RC" -ne 3 ]]
+}
+
 getDigestRef() {
   ARCH="${1}"
   JQ=$(
@@ -80,19 +91,22 @@ add_additional_tags() {
   fi
 
   if [[ -z "$IMAGE_TAG_OVERRIDE" ]]; then
-    crane tag "${IMAGE_NAME}" "latest-${BRANCH_NAME}"
+    if [[ "$MOVE_TRACK" == "true" ]]; then
+      crane tag "${IMAGE_NAME}" "latest-${BRANCH_NAME}"
+    fi
     crane tag "${IMAGE_NAME}" "k8s-${BRANCH_NAME}-${CIRCLE_SHA1}"
   fi
 
   if [[ "$COMPONENT" = "database-cli" && "$BRANCH_NAME" = "master" ]]; then
-    crane tag "${IMAGE_NAME}" "latest-${BRANCH_NAME}"
+    if [[ "$MOVE_TRACK" == "true" ]]; then
+      crane tag "${IMAGE_NAME}" "latest-${BRANCH_NAME}"
+    fi
     crane tag "${IMAGE_NAME}" "k8s-${BRANCH_NAME}-${CIRCLE_SHA1}"
   fi
 }
 
 update_track() {
   ### update the track
-  BUCKET="com.voiceflow.ci.assets"
   echo "TRACK: $TRACK"
 
   mkdir -p "$(dirname "/tmp/$TRACK")"
@@ -116,6 +130,13 @@ check_track_exist
 
 create_and_sign
 
+if ! track_write_allowed; then
+  MOVE_TRACK=false
+  echo "Leaving latest-master and ${TRACK} unchanged."
+fi
+
 add_additional_tags
 
-update_track
+if [[ "$MOVE_TRACK" == "true" ]]; then
+  update_track
+fi

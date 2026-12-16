@@ -158,4 +158,5 @@ steps:
         ENABLE_PUSH: "<< parameters.enable_push >>"
         SEM_VER_OVERRIDE: "<< parameters.sem_ver_override >>"
         DISABLE_PROVENANCE: "<< parameters.disable_provenance >>"
+        TRACK_WRITE_GUARD: <<include(scripts/track/track_write_guard.sh)>>
       command: <<include(scripts/track/update_track.sh)>>

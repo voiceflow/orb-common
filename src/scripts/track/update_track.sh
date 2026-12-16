@@ -208,10 +208,23 @@ IMAGE_SHA=$(crane digest "$IMAGE_NAME")
 # Remove the sha256: string
 IMAGE_SHA="${IMAGE_SHA//sha256:/}"
 
+# The shared guard (scripts/track/track_write_guard.sh) comes in TRACK_WRITE_GUARD.
+# It exits 3 when the track holds a newer commit. Any other result writes, as before the guard.
+track_write_allowed() {
+  local RC=0
+  BUCKET="$BUCKET" bash -c "${TRACK_WRITE_GUARD:-}" track_write_guard || RC=$?
+  [[ "$RC" -ne 3 ]]
+}
+
 update_track() {
   ### update the track
   BUCKET="com.voiceflow.ci.assets"
   echo "TRACK: $TRACK"
+
+  if ! track_write_allowed; then
+    echo "Leaving ${TRACK} unchanged."
+    return 0
+  fi
 
   mkdir -p "$(dirname "/tmp/$TRACK")"
 

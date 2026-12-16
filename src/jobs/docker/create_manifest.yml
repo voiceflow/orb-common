@@ -38,4 +38,5 @@ steps:
         IMAGE_TAG_OVERRIDE: "<< parameters.image_tag >>"
         KMS_KEY: "<< parameters.kms_key >>"
         COMPONENT: "<< parameters.component >>"
+        TRACK_WRITE_GUARD: <<include(scripts/track/track_write_guard.sh)>>
       command: <<include(scripts/docker/create_manifest.sh)>>
