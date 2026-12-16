@@ -113,9 +113,6 @@ steps:
       steps:
         - checkout_clone:
             clone_type: treeless
-        - run:
-            name: "Get latest tags"
-            command: git pull || echo "Nothing to pull"
   - when:
       condition: << parameters.request_remote_docker >>
       steps:
