@@ -1,23 +1,11 @@
 #!/bin/bash
-# Track write guard (IN-4785): stops an older pipeline from moving the master track back to an older commit.
-#
-# The track writers get this file in the TRACK_WRITE_GUARD environment variable and run it with
-#   bash -c "$TRACK_WRITE_GUARD" track_write_guard
-# just before they write the track. Exit code 3 means "skip the write": the track already holds a newer commit.
-# Any other exit code means "write", which is what the writers did before this guard. When the guard cannot
-# decide (no track, a tag that is not k8s-<commit>, diverged history, GitHub error, no token), it prints why
-# and allows the write.
-#
-# Only the master track is guarded: master and tag pipelines both write tracks/<component>/master. Feature
-# branches can be force-pushed, so commit ancestry does not order their tracks.
-#
+# Track write guard (IN-4785): stops an older master or tag pipeline from moving the master track back.
+# The writers run it as: bash -c "$TRACK_WRITE_GUARD" track_write_guard
 # Inputs: TRACK, BUCKET, CIRCLE_SHA1, CIRCLE_BRANCH, CIRCLE_TAG, CIRCLE_PROJECT_REPONAME, GITHUB_TOKEN.
-# NOTE: this is a plain read, compare, then write. Two jobs that pass the check at the same moment can still
-# race (IN-4797).
+# Exit 0: write. Exit 3: skip the write, the track holds a newer commit. Any other exit: fail the job.
+# The read, compare and write are not atomic, so two jobs can still race (IN-4797).
 
 set +e
-
-SKIP=3
 
 allow() {
   echo "Track guard: $*. Writing the track."
@@ -50,7 +38,8 @@ if [[ "$STORED_SHA" == "$CIRCLE_SHA1" ]]; then
   allow "${TRACK} already holds this commit ${CIRCLE_SHA1}"
 fi
 
-[[ -n "${GITHUB_TOKEN:-}" ]] || allow "GITHUB_TOKEN is not set, so the order of ${CIRCLE_SHA1} and the track's ${STORED_SHA} is unknown"
+# A missing or refused token only logs a warning during the rollout. It should fail the job later.
+[[ -n "${GITHUB_TOKEN:-}" ]] || allow "WARNING: GITHUB_TOKEN is not set, so the guard cannot check whether ${TRACK} holds a newer commit than ${CIRCLE_SHA1}"
 if ! command -v curl >/dev/null || ! command -v jq >/dev/null; then
   allow "curl or jq is missing, so the order is unknown"
 fi
@@ -63,8 +52,11 @@ HTTP_CODE=$(curl --silent --show-error --max-time 30 --output "$BODY" --write-ou
   --header "Authorization: Bearer ${GITHUB_TOKEN}" \
   "https://api.github.com/repos/${REPO}/compare/${CIRCLE_SHA1}...${STORED_SHA}?per_page=1")
 CURL_RC=$?
+MESSAGE=$(jq -r '.message // empty' "$BODY" 2>/dev/null)
+if [[ "$HTTP_CODE" == "401" || "$HTTP_CODE" == "403" ]]; then
+  allow "WARNING: GitHub refused GITHUB_TOKEN for ${REPO} (HTTP ${HTTP_CODE}${MESSAGE:+, $MESSAGE}), so the order is unknown"
+fi
 if [[ "$CURL_RC" -ne 0 || "$HTTP_CODE" != "200" ]]; then
-  MESSAGE=$(jq -r '.message // empty' "$BODY" 2>/dev/null)
   allow "GitHub could not compare ${CIRCLE_SHA1} with the track's ${STORED_SHA} in ${REPO} (curl exit ${CURL_RC}, HTTP ${HTTP_CODE}${MESSAGE:+, $MESSAGE})"
 fi
 
@@ -72,13 +64,10 @@ STATUS=$(jq -r '.status // empty' "$BODY" 2>/dev/null)
 case "$STATUS" in
   ahead)
     echo "Track guard: skipping the write. ${TRACK} holds k8s-${STORED_SHA}, which is newer than this pipeline's commit ${CIRCLE_SHA1}: this commit is an ancestor of it (GitHub compare status 'ahead')."
-    exit "$SKIP"
+    exit 3
     ;;
   behind)
     allow "${TRACK} holds k8s-${STORED_SHA}, an ancestor of this commit ${CIRCLE_SHA1}"
-    ;;
-  identical)
-    allow "${TRACK} holds k8s-${STORED_SHA}, the same commit as ${CIRCLE_SHA1}"
     ;;
   diverged)
     allow "this commit ${CIRCLE_SHA1} and the track's ${STORED_SHA} have diverged, so neither is newer"

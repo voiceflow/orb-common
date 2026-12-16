@@ -29,11 +29,22 @@ check_track_exist() {
 
 ## Functions
 # The shared guard (scripts/track/track_write_guard.sh) comes in TRACK_WRITE_GUARD.
-# It exits 3 when the track holds a newer commit. Any other result writes, as before the guard.
+# Exit 0 means write and exit 3 means skip, because the track holds a newer commit. Anything else fails the job.
 track_write_allowed() {
   local RC=0
-  BUCKET="$BUCKET" bash -c "${TRACK_WRITE_GUARD:-}" track_write_guard || RC=$?
-  [[ "$RC" -ne 3 ]]
+  if [[ -z "${TRACK_WRITE_GUARD:-}" ]] || ! bash -n -c "$TRACK_WRITE_GUARD"; then
+    echo "ERROR: TRACK_WRITE_GUARD is empty or is not valid bash. Stopping without writing ${TRACK}." >&2
+    exit 1
+  fi
+  BUCKET="$BUCKET" bash -c "$TRACK_WRITE_GUARD" track_write_guard || RC=$?
+  case "$RC" in
+    0) return 0 ;;
+    3) return 1 ;;
+    *)
+      echo "ERROR: the track write guard failed with exit code ${RC}. Stopping without writing ${TRACK}." >&2
+      exit 1
+      ;;
+  esac
 }
 
 getDigestRef() {
