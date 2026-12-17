@@ -14,7 +14,8 @@ FIELD="${FIELD:?}"
 BUILD_ALL_FIELD="${BUILD_ALL_FIELD:?}"
 BUCKET="${BUCKET:?}"
 
-read -r -a PATTERNS <<< "$BUILD_ALL_PATTERNS"
+# -d '' reads every line of a multi-line value. read then ends on end of input, which is not an error here.
+read -r -d '' -a PATTERNS <<< "$BUILD_ALL_PATTERNS" || true
 WORK_DIR=$(mktemp -d)
 
 # Sets MODIFIED and WHY for one service: <directory> <service> <component>
