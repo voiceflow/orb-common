@@ -44,6 +44,8 @@ fi
 IMAGE_TAG="${IMAGE_TAG_OVERRIDE:-"k8s-$CIRCLE_SHA1"}"
 
 IMAGE_NAME="$IMAGE_REPO:$IMAGE_TAG"
+# Set to true when this job built and pushed the image, so it may move latest-<branch>.
+MOVE_LATEST=false
 
 set_platform_from_host() {
   # Determine architecture based on resource class
@@ -154,8 +156,11 @@ if [[ $IMAGE_EXISTS == "false" || "$CIRCLE_BRANCH" == "master" || "$CIRCLE_BRANC
   TAGS=(-t "$IMAGE_NAME")
 
   if [[ -z "$IMAGE_TAG_OVERRIDE" ]]; then
-    TAGS+=(-t "$IMAGE_REPO:latest-$BRANCH_NAME")
     TAGS+=(-t "$IMAGE_REPO:k8s-$BRANCH_NAME-$CIRCLE_SHA1")
+    # latest-<branch> is not pushed by the build. It moves at the end, only when the track guard allows it.
+    if ((ENABLE_PUSH)); then
+      MOVE_LATEST=true
+    fi
   fi
 
   LEGACY_BUILD_ARGS=(
@@ -208,9 +213,27 @@ IMAGE_SHA=$(crane digest "$IMAGE_NAME")
 # Remove the sha256: string
 IMAGE_SHA="${IMAGE_SHA//sha256:/}"
 
+# The shared guard (scripts/track/track_write_guard.sh) comes in TRACK_WRITE_GUARD.
+# Exit 0 means write and exit 3 means skip, because the track holds a newer commit. Anything else fails the job.
+track_write_allowed() {
+  local RC=0
+  if [[ -z "${TRACK_WRITE_GUARD:-}" ]] || ! bash -n -c "$TRACK_WRITE_GUARD"; then
+    echo "ERROR: TRACK_WRITE_GUARD is empty or is not valid bash. Stopping without writing ${TRACK}." >&2
+    exit 1
+  fi
+  BUCKET="$BUCKET" bash -c "$TRACK_WRITE_GUARD" track_write_guard || RC=$?
+  case "$RC" in
+    0) return 0 ;;
+    3) return 1 ;;
+    *)
+      echo "ERROR: the track write guard failed with exit code ${RC}. Stopping without writing ${TRACK}." >&2
+      exit 1
+      ;;
+  esac
+}
+
 update_track() {
   ### update the track
-  BUCKET="com.voiceflow.ci.assets"
   echo "TRACK: $TRACK"
 
   mkdir -p "$(dirname "/tmp/$TRACK")"
@@ -229,9 +252,23 @@ EOF
   aws s3 cp "/tmp/${TRACK}" "s3://$BUCKET/$TRACK"
 }
 
-if ((UPDATE_TRACK_FILE)); then
+# One guard check, just before the writes, decides both the track and latest-<branch>, as in create_manifest.sh.
+BUCKET="com.voiceflow.ci.assets"
+MOVE_TRACK=true
+if ((UPDATE_TRACK_FILE)) || [[ "$MOVE_LATEST" == "true" ]]; then
+  if ! track_write_allowed; then
+    MOVE_TRACK=false
+    echo "Leaving latest-${BRANCH_NAME} and ${TRACK} unchanged."
+  fi
+fi
+
+if ! ((UPDATE_TRACK_FILE)); then
+  echo "Skipping track update"
+elif [[ "$MOVE_TRACK" == "true" ]]; then
   echo "Creating track for ${CIRCLE_BRANCH}"
   update_track
-else
-  echo "Skipping track update"
+fi
+
+if [[ "$MOVE_LATEST" == "true" && "$MOVE_TRACK" == "true" ]]; then
+  crane tag "$IMAGE_NAME" "latest-$BRANCH_NAME"
 fi
