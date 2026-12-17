@@ -16,6 +16,7 @@ if [[ "$CHART_DIR" == "./" ]]; then
 fi
 
 # Get the list of all charts
+# Only charts that still exist are listed, so a deleted chart is never reported as modified
 ALL_CHARTS=()
 for DIR in * ; do
     if [[ -d "$DIR" && -f "$DIR/$DIR/Chart.yaml" ]]; then
@@ -26,7 +27,8 @@ done
 # Extract only modified charts
 MODIFIED_CHARTS=()
 for CHART in "${ALL_CHARTS[@]}"; do
-    if grep -q -oP "(M|A)\s*${CHART_DIR}${CHART}/${CHART}/.*" "${CHANGED_FILES_FILE:?}"; then
+    # A deleted file counts too: a file moved out of a chart shows only as a D line for the chart path
+    if grep -q -P "^[MAD]\t\Q${CHART_DIR}${CHART}/${CHART}/\E" "${CHANGED_FILES_FILE:?}"; then
     MODIFIED_CHARTS+=("$CHART")
     fi;
 done
