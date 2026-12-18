@@ -10,14 +10,11 @@ APP_ORG="github/${ORG#gh/}"   # gh/voiceflow -> github/voiceflow (app.circleci.c
 MAX_RETRY=25
 INTERVAL=60
 
-# Full command trace (including the raw CircleCI API payloads) is redirected to
-# an artifact file instead of the console, so the main log stays readable. It is
-# published as the "promote-production-logs" CircleCI artifact after the run.
-LOG_DIR="/tmp/promote-production-logs"
+# The resolved pipeline id and workflow JSON are saved for debugging and published
+# as the "promote-production-logs" CircleCI artifact. Commands are not traced,
+# because the curl calls carry the CircleCI API token.
+LOG_DIR="${PROMOTE_TEST_LOG_DIR:-/tmp/promote-production-logs}"
 mkdir -p "$LOG_DIR"
-exec {trace_fd}>"${LOG_DIR}/check-wait-master.trace.log"
-export BASH_XTRACEFD="$trace_fd"
-set -x
 
 list_pipelines() {
   ##
@@ -26,7 +23,7 @@ list_pipelines() {
   local PAGE_TOKEN
   PAGE_TOKEN="$1"
   PAGE_TOKEN="${PAGE_TOKEN:+&page-token=${PAGE_TOKEN}}"
-  curl --fail --silent --request GET \
+  curl --fail --silent --show-error --request GET \
     --url "https://circleci.com/api/v2/project/${ORG}/${PROJECT}/pipeline?branch=${BRANCH}${PAGE_TOKEN}" \
     --header "Circle-Token: ${CIRCLECI_API_TOKEN}"
 }
@@ -54,7 +51,7 @@ get_workflow() {
   ##
   local PIPELINE_ID
   PIPELINE_ID="$1"
-  curl --fail --silent --request GET \
+  curl --fail --silent --show-error --request GET \
     --url "https://circleci.com/api/v2/pipeline/${PIPELINE_ID?}/workflow" \
     --header "Circle-Token: ${CIRCLECI_API_TOKEN}" \
     | jq -r '.items | map(select(.name != "setup")) | first'
